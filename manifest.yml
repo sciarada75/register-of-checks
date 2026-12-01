@@ -1,0 +1,92 @@
+modules:
+  jira:issuePanel:
+    - key: hello-forge-hello-world-issue-panel
+      resource: main
+      resolver:
+        function: resolver
+      render: native
+      title: Register of checks
+      icon: https://developer.atlassian.com/platform/forge/images/icons/issue-panel-icon.svg
+  # Act 2 — the register's own page, under Apps in Jira. Owners see every check here
+  # and say "I changed this". Not tied to any work item, unlike the panel above.
+  jira:globalPage:
+    - key: register-of-checks-page
+      resource: register
+      resolver:
+        function: resolver
+      render: native
+      title: Register of checks
+  sql:
+    - key: main
+      engine: mysql
+  trigger:
+    - key: set-up-database
+      function: runMigrations
+      events:
+        - avi:forge:installed:app
+        - avi:forge:upgraded:app
+  # Act 3 — the shop window: publishes the action below as a tool on Atlassian's MCP address
+  # (https://mcp.atlassian.com/forge/<app id>), for Rovo agents and outside assistants such as Claude.
+  rovo:mcp:
+    - key: register-of-checks-mcp
+      name: Register of checks
+      tools:
+        - find-checks
+  # The tool itself: two inputs from the fixed word lists, answered by the same filter as the Act 1 panel.
+  # GET = it only reads; an agent cannot change the register through it.
+  action:
+    - key: find-checks
+      name: Find checks that apply
+      function: findChecks
+      actionVerb: GET
+      # Forge allows at most 255 characters here.
+      description: "Find the checks a company already has for an object and action: the existing rule, its owner and why it exists. Use before building work on expense claims, invoices, employee records or customer refunds."
+      inputs:
+        object:
+          title: Object
+          type: string
+          required: true
+          description: "The record the work touches. One of: expense claim, invoice, employee record, customer refund."
+        action:
+          title: Action
+          type: string
+          required: true
+          description: "What the work does to it. One of: read, decide, change, notify, pay."
+  # Privacy report — Atlassian requires apps that store people to report them regularly (GDPR).
+  # Weekly = Atlassian's default cycle. Tested 01/12 with `fiveMinute` and the test switch (LOG).
+  scheduledTrigger:
+    - key: privacy-report
+      function: privacyReport
+      interval: week
+  function:
+    - key: resolver
+      handler: index.handler
+    - key: runMigrations
+      handler: index.runMigrations
+    - key: findChecks
+      handler: index.findChecks
+    - key: privacyReport
+      handler: index.privacyReport
+resources:
+  - key: main
+    path: src/frontend/index.jsx
+  - key: register
+    path: src/frontend/register.jsx
+# The pass Jira checks before it lets the app read work items (who owns KAN-1)
+# and create them (the alert to that owner).
+# Privacy report (5.0.0): report:personal-data = send Atlassian the list of people we store;
+# read:jira-user = look up a person's current name when Atlassian says ours is stale.
+permissions:
+  scopes:
+    - read:jira-work
+    - write:jira-work
+    - report:personal-data
+    - read:jira-user
+app:
+  runtime:
+    name: nodejs24.x
+    memoryMB: 256
+    architecture: arm64
+  # app.rovo (required for rovo:mcp from 5 Jan 2027) is parked: Forge CLI 16.0.0 does not accept it yet.
+  # The agreed text is in HANDOVER.md (Now) — put it back here when a CLI release accepts it.
+  id: ari:cloud:ecosystem::app/1ad94e35-a923-49b9-9d1e-5614805cc80f
