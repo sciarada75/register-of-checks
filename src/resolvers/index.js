@@ -281,6 +281,9 @@ resolver.define('reportChange', async (req) => {
   // The lock comes before anything is saved or sent: a refused click leaves no trace and sends no alert.
   await requireOwnerOrLead(check, viewerOf(req), 'report a change');
   await saveLastChange(checkId, line);
+  // `check` was read before the save: the letters must quote the line just typed, not the previous one
+  // (bug found 02/12 — every alert since 4.0.0 quoted the change before).
+  check.last_change = line;
   const builds = await getBuildsDeclaring(check.object, check.action);
 
   // Route: one question to Jira per build. A build Jira cannot read (deleted, no access) is reported, not fatal.
